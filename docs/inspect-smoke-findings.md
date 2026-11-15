@@ -1,7 +1,7 @@
 # Inspect AI Smoke Eval Findings
 
 Date: 2026-07-19
-Status: Spike complete, normalization path identified
+Status: Custom scorer smoke passed
 
 ## What we ran
 
@@ -13,7 +13,7 @@ inspect eval benchmarks/ozrock/inspect_task.py \
 
 Same model (`openai/gpt-4o-mini`) and same 2 OzRock eval items as the native Hexapla OpenRouter smoke run.
 
-## Results comparison
+## Original results comparison (`model_graded_qa` scorer)
 
 | Item | Model response | Native Hexapla score | Inspect score |
 |---|---|---:|---:|
@@ -76,11 +76,11 @@ Both are effectively free at this scale.
 
 ## Next steps
 
-1. Fix the Inspect scorer mismatch (Option A: custom scorer)
-2. Re-run the 2-item Inspect smoke
-3. Compare native and Inspect scores on the same items
-4. If they match, Inspect becomes a viable optional execution backend
-5. If they diverge, investigate whether the scoring prompt or verifier model behaves differently under Inspect
+1. Custom scorer implemented in `src/hexapla/inspect_scorer.py`.
+2. Generated task now uses `hexapla_scorer(rubric_path=..., verifier_model=...)`, not `model_graded_qa`.
+3. The 2-item Inspect smoke now completes with `accuracy = 0.625`, matching the expected mean of native scores `0.25` and `1.0`.
+4. Inspect is viable as an optional execution backend for this spike.
+5. Item-level score and response parity holds on the 5-item side-by-side. Inspect stays an optional runner, not a Gate backend. See `docs/inspect-handoff.md`.
 
 ## Repo state after smoke
 
@@ -89,3 +89,19 @@ Both are effectively free at this scale.
 - `benchmarks/ozrock/inspect_task.py` regenerated with `__file__`-relative paths and `instructions=` scorer
 - `benchmarks/ozrock/inspect_samples.jsonl` unchanged
 - Inspect eval log saved at `logs/2026-07-19T03-27-58-00-00_ozrock_aZooLwWiiV8stVH7iq84gk.eval` (local, not committed)
+
+## Custom scorer smoke follow-up
+
+```bash
+PYTHONPATH=src inspect eval benchmarks/ozrock/inspect_task.py \
+  --model openrouter/openai/gpt-4o-mini \
+  --limit 2
+```
+
+Result:
+
+- Total time: `0:00:03`
+- Tokens: `1,232` total (`1,148` input, `84` output)
+- `hexapla_scorer` accuracy: `0.625`
+- stderr: `0.375`
+- Log: `logs/2026-07-19T05-18-26-00-00_ozrock_kyWrN3WgJsTRN7jpQLT8Co.eval`

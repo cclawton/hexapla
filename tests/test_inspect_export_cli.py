@@ -69,6 +69,9 @@ def test_main_benchmark_export_inspect_writes_samples_and_task(tmp_path: Path):
     task_source = task_path.read_text(encoding="utf-8")
     assert "def ozrock" in task_source
     assert "inspect_samples.jsonl" in task_source
-    assert "rubric.md" in task_source
+    assert "scorer=hexapla_scorer(" in task_source
+    assert "rubric_path=rubric_path" in task_source
+    assert 'rubric_path = str(_TASK_DIR / "rubric.md")' in task_source
+    assert "make_hexapla_scorer" not in task_source
     assert "_TASK_DIR" in task_source
     assert "Wrote" in result.stdout

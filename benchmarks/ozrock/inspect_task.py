@@ -8,21 +8,21 @@ from pathlib import Path
 
 from inspect_ai import Task, task
 from inspect_ai.dataset import json_dataset
-from inspect_ai.scorer import model_graded_qa
 from inspect_ai.solver import generate
+from hexapla.inspect_scorer import hexapla_scorer
 
 _TASK_DIR = Path(__file__).resolve().parent
 
 
 @task
 def ozrock():
-    rubric = (_TASK_DIR / "rubric.md").read_text(encoding="utf-8")
     dataset_path = _TASK_DIR / "inspect_samples.jsonl"
+    rubric_path = str(_TASK_DIR / "rubric.md")
     return Task(
         dataset=json_dataset(str(dataset_path)),
         solver=generate(),
-        scorer=model_graded_qa(
-            instructions=rubric,
-            partial_credit=True,
+        scorer=hexapla_scorer(
+            rubric_path=rubric_path,
+            verifier_model="openrouter/openai/gpt-4o-mini",
         ),
     )

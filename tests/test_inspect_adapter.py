@@ -57,7 +57,11 @@ def test_build_inspect_task_source_contains_task_dataset_and_scorer_names():
 
     assert "from inspect_ai import Task, task" in source
     assert "json_dataset" in source
-    assert "model_graded_qa" in source
+    assert "hexapla_scorer" in source
+    assert "make_hexapla_scorer" not in source
+    assert "scorer=hexapla_scorer(" in source
+    assert "rubric_path=rubric_path" in source
+    assert "verifier_model=\"openrouter/openai/gpt-4o-mini\"" in source
     assert "_TASK_DIR" in source
     assert "inspect_samples.jsonl" in source
-    assert "rubric.md" in source
+    assert 'rubric_path = str(_TASK_DIR / "rubric.md")' in source

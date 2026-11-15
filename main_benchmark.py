@@ -12,6 +12,7 @@ from hexapla.backend import Backend
 from hexapla.benchmark_loop import BenchmarkConfig, load_eval_set, run_benchmark
 from hexapla.config import Config
 from hexapla.inspect_adapter import build_inspect_task_source, export_inspect_jsonl, to_inspect_samples
+from hexapla.inspect_log import matrix_from_inspect_log, write_inspect_matrix
 from hexapla.scoring import ScoreResult
 from hexapla.sut_contract import load_sut_contract
 
@@ -30,6 +31,17 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         parser.add_argument("--rubric", required=True, type=Path, help="Scoring rubric markdown")
         parser.add_argument("--task-name", required=True, help="Inspect task function name, e.g. ozrock")
         parser.add_argument("--output-dir", required=True, type=Path, help="Directory for Inspect artefacts")
+        return parser.parse_args(argv)
+
+    if argv and argv[0] == "import-inspect":
+        parser = argparse.ArgumentParser(description="Import an Inspect .eval log into a Hexapla matrix.")
+        parser.add_argument("command", choices=["import-inspect"])
+        parser.add_argument("--log", required=True, type=Path, help="Inspect .eval log")
+        parser.add_argument("--output", required=True, type=Path, help="Output directory for matrix artefacts")
+        parser.add_argument("--concordance", required=True, help="Concordance name")
+        parser.add_argument("--eval-set", required=True, type=Path, help="Canonical Hexapla eval set JSONL")
+        parser.add_argument("--rubric", required=True, type=Path, help="Scoring rubric markdown")
+        parser.add_argument("--matrix-version", required=True, help="Matrix version, e.g. v20260720")
         return parser.parse_args(argv)
 
     parser = argparse.ArgumentParser(description="Run a Hexapla Stage 4 benchmark.")
@@ -77,6 +89,20 @@ def main() -> int:
         samples_path, task_path = export_inspect(args)
         print(f"Wrote {samples_path}")
         print(f"Wrote {task_path}")
+        return 0
+
+    if args.command == "import-inspect":
+        matrix = matrix_from_inspect_log(
+            args.log,
+            concordance=args.concordance,
+            eval_set=str(args.eval_set),
+            rubric=str(args.rubric),
+            matrix_version=args.matrix_version,
+        )
+        json_path, csv_path = write_inspect_matrix(matrix, args.output)
+        print(f"Wrote {json_path}")
+        print(f"Wrote {csv_path}")
+        print(json.dumps(matrix["aggregates"], indent=2, sort_keys=True))
         return 0
 
     config = Config()

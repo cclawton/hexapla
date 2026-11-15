@@ -139,3 +139,34 @@ Hexapla matrix      Inspect logs → Hexapla matrix
 ```
 
 So: **optional Inspect execution backend, canonical Hexapla schema, canonical Hexapla matrix and Gate.**
+
+## Follow-up 2026-11-15
+
+Status: still accepted. Inspect is not promoted to a supported Gate backend.
+
+The 5-item OzRock side-by-side (2026-07-20 log, re-read 2026-11-15) showed exact item-level score and response parity. An exporter now maps Inspect `.eval` logs into the Hexapla matrix shape without requiring `inspect_ai` at import time:
+
+```bash
+PYTHONPATH=src python main_benchmark.py import-inspect \
+  --log path/to/run.eval \
+  --output benchmarks/results/example \
+  --concordance example \
+  --eval-set benchmarks/ozrock/eval_set.jsonl \
+  --rubric benchmarks/ozrock/rubric.md \
+  --matrix-version vexample
+```
+
+Checked against the adoption criteria:
+
+- Same OzRock items, metadata retained in the log: yes, on this smoke.
+- Inspect traces are richer than the native matrix: yes.
+- Normalized back into the matrix shape: yes, via `import-inspect`.
+- No hard Inspect dependency for no-network tests: yes. The scorer decorator is applied only when `inspect_ai` is installed.
+- Separate verifier preserved: yes. `hexapla_scorer` is still a separate model call.
+- Cost and latency not obscured: partial. SUT generate cost and verifier cost are split. Contamination is marked unavailable, not clean. Candidate slug stays the Inspect model arg (`openrouter/openai/gpt-4o-mini`), not the native SUT slug (`gpt-4o-mini`).
+
+Remaining blockers before Inspect can feed Gate as a supported backend:
+
+- No Hexapla perturbation screen on the Inspect path.
+- Candidate identity is not aligned with native SUT names, so a merged matrix would split one model into two rows.
+- One 5-item score match is evidence, not a parity contract. Justifications already differed.

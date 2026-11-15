@@ -6,3 +6,5 @@ __pycache__/
 .hermes/
 benchmarks/results/*.json
 benchmarks/results/*.csv
+benchmarks/results/
+logs/

@@ -45,12 +45,12 @@ def export_inspect_jsonl(samples: list[dict[str, Any]], output_path: str | Path)
     path.write_text("\n".join(lines) + ("\n" if lines else ""), encoding="utf-8")
     return path
 
+def build_inspect_task_source(
+    task_name: str, dataset_path: str, rubric_path: str, verifier_model: str = "openrouter/openai/gpt-4o-mini"
+) -> str:
+    """Return a starter Inspect AI task module using the custom Hexapla scorer.
 
-def build_inspect_task_source(task_name: str, dataset_path: str, rubric_path: str) -> str:
-    """Return a starter Inspect AI task module for this benchmark.
-
-    The generated file is a spike artefact. It is not imported by Hexapla tests,
-    so the main harness remains usable without Inspect installed.
+    The generated file is a spike artefact. It requires inspect_ai to be installed.
     """
 
     return f'''"""Inspect AI task spike for the {task_name} Hexapla benchmark.
@@ -63,22 +63,22 @@ from pathlib import Path
 
 from inspect_ai import Task, task
 from inspect_ai.dataset import json_dataset
-from inspect_ai.scorer import model_graded_qa
 from inspect_ai.solver import generate
+from hexapla.inspect_scorer import hexapla_scorer
 
 _TASK_DIR = Path(__file__).resolve().parent
 
 
 @task
 def {task_name}():
-    rubric = (_TASK_DIR / "{Path(rubric_path).name}").read_text(encoding="utf-8")
     dataset_path = _TASK_DIR / "{Path(dataset_path).name}"
+    rubric_path = str(_TASK_DIR / "{Path(rubric_path).name}")
     return Task(
         dataset=json_dataset(str(dataset_path)),
         solver=generate(),
-        scorer=model_graded_qa(
-            instructions=rubric,
-            partial_credit=True,
+        scorer=hexapla_scorer(
+            rubric_path=rubric_path,
+            verifier_model="{verifier_model}",
         ),
     )
 '''
