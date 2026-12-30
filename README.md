@@ -36,3 +36,15 @@ PYTHONPATH=src python main_benchmark.py \
 ```
 
 The smoke test uses a deterministic local echo system and scorer. It does not call any network API.
+
+## Licence
+
+Copyright 2026 the Hexapla contributors.
+
+| What | Where | Licence |
+|---|---|---|
+| Code | `src/`, `tests/`, `configs/`, `main_benchmark.py` | [Apache-2.0](LICENSE) |
+| Benchmark data: evaluation items, rubrics, reference answers and published results | `benchmarks/`, `examples/` | [CC BY-SA 4.0](LICENSES/CC-BY-SA-4.0.txt) |
+| Documents | `docs/`, this README | [CC BY 4.0](LICENSES/CC-BY-4.0.txt) |
+
+The logo in `assets/` is not covered by these licences.

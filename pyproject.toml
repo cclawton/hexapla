@@ -3,6 +3,8 @@ name = "hexapla"
 version = "0.1.0"
 description = "Hexapla benchmark harness for Stage 4 Measure and Stage 5 Gate evidence."
 requires-python = ">=3.11"
+license = "Apache-2.0"
+license-files = ["LICENSE"]
 dependencies = [
   "openai>=1.0.0",
   "python-dotenv>=1.0.0",
