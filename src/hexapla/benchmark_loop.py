@@ -169,6 +169,7 @@ def run_benchmark(
                     screening_cost_usd=sum(metered.costs[1:]),
                     verifier_cost_usd=spend.verifier_cost - verifier_before,
                     truncated=sut_result.truncated,
+                    retrieval=sut_result.raw.get("retrieval"),
                 )
                 matrix.add_result(result)
                 with partial_path.open("a", encoding="utf-8") as handle:

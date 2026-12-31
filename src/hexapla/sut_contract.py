@@ -14,6 +14,7 @@ from urllib.parse import urlsplit
 
 from .backend import Backend
 from .config import Config
+from .retrieval import PassageIndex
 
 
 @dataclass(frozen=True)
@@ -149,6 +150,73 @@ class LocalSUT(OpenRouterSUT):
         return {"backend": "local", "model": self.model, "base_url": self.base_url, "reasoning": reasoning}
 
 
+class RetrievalSUT:
+    """A model given passages from a pinned index before it answers."""
+
+    def __init__(self, name: str, base: SystemUnderTest, index: PassageIndex, top_k: int = 3) -> None:
+        if isinstance(top_k, bool) or not isinstance(top_k, int) or top_k < 1:
+            raise ValueError(f"Retrieval candidate '{name}': 'top_k' must be a positive whole number, got {top_k!r}")
+        self.name = name
+        self.base = base
+        self.index = index
+        self.top_k = top_k
+
+    @property
+    def metadata(self) -> dict[str, Any]:
+        return {
+            "backend": "retrieval",
+            "index_version": self.index.version,
+            "top_k": self.top_k,
+            "base": self.base.metadata,
+        }
+
+    def call(self, prompt: str, **kwargs: Any) -> SUTResult:
+        started = time.perf_counter()
+        passages = self.index.search(prompt, self.top_k)
+        result = self.base.call(self.index.prompt(prompt, passages), **kwargs)
+        found = {"index_version": self.index.version, "passage_ids": [p["id"] for p in passages]}
+        return replace(
+            result, latency_ms=(time.perf_counter() - started) * 1000, raw={**result.raw, "retrieval": found}
+        )
+
+
+def _load_retrieval(name: str, candidate: dict[str, Any], config: Config) -> RetrievalSUT:
+    for field_name in ("corpus", "base"):
+        if not candidate.get(field_name):
+            raise ValueError(f"Retrieval candidate '{name}' must define '{field_name}'")
+    index = PassageIndex.load(candidate["corpus"])
+    pinned = candidate.get("index_version")
+    if pinned is None:
+        raise ValueError(f"Retrieval candidate '{name}' must pin 'index_version'. It is now {index.version}")
+    if pinned != index.version:
+        raise ValueError(f"Retrieval candidate '{name}': index {index.version} does not match the pinned {pinned}")
+    return RetrievalSUT(name, _load_candidate(candidate["base"], config), index, candidate.get("top_k", 3))
+
+
+def _load_candidate(candidate: Any, config: Config) -> SystemUnderTest:
+    if not isinstance(candidate, dict):
+        raise ValueError("Each candidate must be an object")
+    candidate_type = candidate.get("type", "openrouter")
+    name = candidate.get("name") or candidate.get("model")
+    if not name:
+        raise ValueError("Each candidate must define 'name' or 'model'")
+
+    if candidate_type == "echo":
+        return EchoSUT(name=name, prefix=candidate.get("prefix", ""))
+    if candidate_type == "retrieval":
+        return _load_retrieval(name, candidate, config)
+    if candidate_type not in ("openrouter", "local"):
+        raise ValueError(f"Unsupported SUT type: {candidate_type}")
+
+    model = candidate.get("model")
+    if not model:
+        raise ValueError(f"Candidate '{name}' must define 'model'")
+    if candidate_type == "openrouter":
+        return OpenRouterSUT(name=name, model=model, config=config)
+    options = {key: candidate[key] for key in ("base_url", "reasoning") if key in candidate}
+    return LocalSUT(name=name, model=model, config=config, **options)
+
+
 def load_sut_contract(contract: dict[str, Any], config: Config) -> list[SystemUnderTest]:
     """Build SUT instances from a contract dictionary.
 
@@ -160,31 +228,7 @@ def load_sut_contract(contract: dict[str, Any], config: Config) -> list[SystemUn
     if not isinstance(candidates, list) or not candidates:
         raise ValueError("SUT contract must contain a non-empty 'candidates' list")
 
-    suts: list[SystemUnderTest] = []
-    for candidate in candidates:
-        if not isinstance(candidate, dict):
-            raise ValueError("Each candidate must be an object")
-        candidate_type = candidate.get("type", "openrouter")
-        name = candidate.get("name") or candidate.get("model")
-        if not name:
-            raise ValueError("Each candidate must define 'name' or 'model'")
-
-        if candidate_type == "echo":
-            suts.append(EchoSUT(name=name, prefix=candidate.get("prefix", "")))
-        elif candidate_type == "openrouter":
-            model = candidate.get("model")
-            if not model:
-                raise ValueError("OpenRouter candidates must define 'model'")
-            suts.append(OpenRouterSUT(name=name, model=model, config=config))
-        elif candidate_type == "local":
-            model = candidate.get("model")
-            if not model:
-                raise ValueError("Local candidates must define 'model'")
-            options = {key: candidate[key] for key in ("base_url", "reasoning") if key in candidate}
-            suts.append(LocalSUT(name=name, model=model, config=config, **options))
-        else:
-            raise ValueError(f"Unsupported SUT type: {candidate_type}")
-
+    suts = [_load_candidate(candidate, config) for candidate in candidates]
     names = [sut.name for sut in suts]
     if repeated := sorted({name for name in names if names.count(name) > 1}):
         raise ValueError(f"Candidate names must be unique, repeated: {', '.join(repeated)}")

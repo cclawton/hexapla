@@ -1,0 +1,16 @@
+{
+  "candidates": [
+    {
+      "name": "local-with-retrieval",
+      "type": "retrieval",
+      "corpus": "examples/retrieval_example/corpus.jsonl",
+      "index_version": "sha256:dd64329be5b5422d0041b83e2d6d66cda9aef712b2517b73e85a1d13d8c530f3",
+      "top_k": 2,
+      "base": {
+        "name": "base",
+        "type": "local",
+        "model": "your-model:tag"
+      }
+    }
+  ]
+}
