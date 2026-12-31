@@ -41,6 +41,8 @@ To run an open-weights model on your own machine, start a local server such as O
 
 To give a model passages to look up before it answers, see `configs/retrieval.example.json`. The corpus is a JSONL file, and every passage needs an `id`, `text`, `source` and `licence`. The run stops if the corpus no longer matches the pinned `index_version`.
 
+To test a conversation, give an item a `follow_ups` list. Each entry is sent as the next user turn, with the conversation so far, and the whole transcript is scored once. The script is fixed and does not react to the replies.
+
 To compare candidates in a finished run as a short markdown table:
 
 ```bash

@@ -15,6 +15,7 @@ from pathlib import Path
 from typing import Any, Callable
 
 from .contamination import screen_contamination
+from .dialogue import answer_item, check_can_answer
 from .matrix import EvaluationMatrix, MatrixResult
 from .schema import validate_eval_item, validate_eval_set
 from .scoring import ScoreResult, VerifierBackend, score_item
@@ -82,8 +83,14 @@ class _MeteredSUT:
         self._spend = spend
 
     def call(self, prompt: str, **kwargs: Any) -> SUTResult:
+        return self._metered(lambda: self._sut.call(prompt, **kwargs))
+
+    def converse(self, messages: list[dict[str, str]], **kwargs: Any) -> SUTResult:
+        return self._metered(lambda: self._sut.converse(messages, **kwargs))
+
+    def _metered(self, ask: Callable[[], SUTResult]) -> SUTResult:
         self._spend.check()
-        result = self._sut.call(prompt, **kwargs)
+        result = ask()
         self.costs.append(result.cost_usd)
         self._spend.sut_cost += result.cost_usd
         return result
@@ -114,6 +121,9 @@ def run_benchmark(
     items = load_eval_set(config.eval_set_path)
     if config.max_items is not None:
         items = items[: config.max_items]
+    for sut in suts:
+        for item in items:
+            check_can_answer(sut, item)
 
     matrix = EvaluationMatrix(
         concordance=config.concordance,
@@ -143,7 +153,8 @@ def run_benchmark(
             for item in items:
                 metered = _MeteredSUT(sut, spend)
                 verifier_before = spend.verifier_cost
-                sut_result = metered.call(str(item["prompt"]))
+                sut_result = answer_item(metered, item)
+                answer_calls = len(metered.costs)
                 score = apply_score(item, sut_result.response)
 
                 contamination = {"variance": 0.0, "flagged": False, "scores": []}
@@ -166,10 +177,11 @@ def run_benchmark(
                     trace_id=sut_result.trace_id,
                     contamination=contamination,
                     response=sut_result.response,
-                    screening_cost_usd=sum(metered.costs[1:]),
+                    screening_cost_usd=sum(metered.costs[answer_calls:]),
                     verifier_cost_usd=spend.verifier_cost - verifier_before,
                     truncated=sut_result.truncated,
                     retrieval=sut_result.raw.get("retrieval"),
+                    turns=sut_result.raw.get("turns"),
                 )
                 matrix.add_result(result)
                 with partial_path.open("a", encoding="utf-8") as handle:

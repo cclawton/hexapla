@@ -17,6 +17,8 @@ def to_inspect_samples(items: list[dict[str, Any]]) -> list[dict[str, Any]]:
 
     samples: list[dict[str, Any]] = []
     for item in items:
+        if item.get("follow_ups"):
+            raise ValueError(f"{item['id']} has follow-up turns, which the Inspect export does not support")
         metadata = {
             "category": item.get("category"),
             "acceptable_answers": item.get("acceptable_answers", []),

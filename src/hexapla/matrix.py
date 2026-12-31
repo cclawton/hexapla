@@ -26,6 +26,7 @@ class MatrixResult:
     verifier_cost_usd: float = 0.0
     truncated: bool = False  # the answer was stopped by the token limit
     retrieval: dict[str, Any] | None = None  # the index version and the passages used
+    turns: list[dict[str, Any]] | None = None  # each exchange, for an item with follow-ups
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -42,6 +43,7 @@ class MatrixResult:
             "response": self.response,
             "truncated": self.truncated,
             "retrieval": self.retrieval,
+            "turns": self.turns,
         }
 
 
