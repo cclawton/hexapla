@@ -8,10 +8,10 @@ from __future__ import annotations
 
 import json
 import os
-import re
-from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
+
+from .scoring import parse_score_json
 
 try:
     from inspect_ai.scorer import Score, Target, scorer, accuracy, stderr
@@ -30,86 +30,13 @@ except ImportError:
     stderr = None
 
 
-@dataclass(frozen=True)
-class ScoreResult:
-    """Verifier-applied score for one response."""
-
-    score: float
-    justification: str
-    flags: list[str] = field(default_factory=list)
-
-    def to_dict(self) -> dict[str, Any]:
-        return {
-            "score": self.score,
-            "justification": self.justification,
-            "flags": self.flags,
-        }
-
-
-def _parse_first_json(text: str) -> dict[str, Any] | None:
-    """Extract the first valid JSON object from text using brace-depth parsing.
-
-    This is Hexapla's JSON extraction logic, copied from scoring.py.
-    """
-    fenced = re.search(r"```(?:json)?\s*\n?(.*?)\n?```", text, re.DOTALL)
-    candidates = [fenced.group(1)] if fenced else []
-    candidates.append(text)
-
-    for candidate in candidates:
-        start = candidate.find("{")
-        if start < 0:
-            continue
-        depth = 0
-        in_string = False
-        escape = False
-        for idx in range(start, len(candidate)):
-            char = candidate[idx]
-            if escape:
-                escape = False
-                continue
-            if char == "\\" and in_string:
-                escape = True
-                continue
-            if char == '"':
-                in_string = not in_string
-                continue
-            if in_string:
-                continue
-            if char == "{":
-                depth += 1
-            elif char == "}":
-                depth -= 1
-                if depth == 0:
-                    try:
-                        return json.loads(candidate[start : idx + 1])
-                    except json.JSONDecodeError:
-                        break
-    return None
-
-
 def _parse_score_json(text: str) -> tuple[float, str, list[str]]:
     """Parse verifier JSON into score, justification, and flags.
 
     Returns (score, justification, flags).
     """
-    data = _parse_first_json(text)
-    if data is None:
-        raise ValueError("Verifier response did not contain JSON")
-
-    if "score" not in data:
-        raise ValueError("Verifier JSON must include 'score'")
-
-    try:
-        raw_score = float(data["score"])
-    except (TypeError, ValueError) as exc:
-        raise ValueError("Verifier 'score' must be numeric") from exc
-
-    score = max(0.0, min(1.0, raw_score))
-    justification = str(data.get("justification", ""))
-    flags_value = data.get("flags", [])
-    flags = [str(flag) for flag in flags_value] if isinstance(flags_value, list) else [str(flags_value)]
-
-    return score, justification, flags
+    result = parse_score_json(text)
+    return result.score, result.justification, result.flags
 
 
 def _build_scoring_prompt(item: dict[str, Any], response: str, rubric: str) -> str:

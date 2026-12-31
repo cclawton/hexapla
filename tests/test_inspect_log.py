@@ -137,3 +137,14 @@ def test_import_inspect_cli_writes_matrix_without_marking_contamination_clean(tm
     assert "contamination_flagged" in csv_text
     assert ",False" not in csv_text
     assert "unavailable" in csv_text
+
+
+@pytest.mark.parametrize("value", [85, 1.01, -0.1, float("nan"), float("inf"), True, "0.5", None])
+def test_inspect_log_rejects_invalid_scores(tmp_path: Path, value):
+    sample = _sample()
+    sample["scores"]["hexapla_scorer"]["value"] = value
+    log_path = tmp_path / "run.eval"
+    _write_eval(log_path, [sample])
+
+    with pytest.raises(InspectLogError, match="ozrock-001"):
+        matrix_from_inspect_log(log_path, concordance="c", eval_set="e", rubric="r", matrix_version="v")

@@ -1,5 +1,7 @@
 from pathlib import Path
 
+import pytest
+
 from hexapla.scoring import ScoreResult, build_scoring_prompt, parse_score_json, score_item
 
 
@@ -25,12 +27,32 @@ def test_parse_score_json_accepts_fenced_json():
     assert result == ScoreResult(score=0.75, justification="mostly correct", flags=["minor"])
 
 
-def test_parse_score_json_clamps_score_and_defaults_flags():
-    result = parse_score_json('{"score": 2, "justification": "too high"}')
+@pytest.mark.parametrize("score", ["0", "1", "0.0", "1.0", "0.4"])
+def test_parse_score_json_accepts_scores_from_zero_to_one(score):
+    assert parse_score_json(f'{{"score": {score}, "justification": "ok"}}').score == float(score)
 
-    assert result.score == 1.0
-    assert result.justification == "too high"
-    assert result.flags == []
+
+@pytest.mark.parametrize("score", ["85", "7", "1.01", "-0.1", "NaN", "Infinity", "-Infinity"])
+def test_parse_score_json_rejects_scores_outside_zero_to_one(score):
+    with pytest.raises(ValueError, match="from 0 to 1"):
+        parse_score_json(f'{{"score": {score}, "justification": "bad scale"}}')
+
+
+@pytest.mark.parametrize("score", ["true", "null", '"0.8"', '"high"', "[1]"])
+def test_parse_score_json_rejects_scores_that_are_not_numbers(score):
+    with pytest.raises(ValueError, match="must be a number"):
+        parse_score_json(f'{{"score": {score}, "justification": "wrong type"}}')
+
+
+@pytest.mark.parametrize("fields", ["", ', "justification": null', ', "justification": "  "'])
+def test_parse_score_json_rejects_a_score_with_no_justification(fields):
+    with pytest.raises(ValueError, match="justification"):
+        parse_score_json(f'{{"score": 0.5{fields}}}')
+
+
+@pytest.mark.parametrize("fields", ["", ', "flags": null', ', "flags": []'])
+def test_parse_score_json_defaults_flags_to_empty(fields):
+    assert parse_score_json(f'{{"score": 0.5, "justification": "ok"{fields}}}').flags == []
 
 
 def test_build_scoring_prompt_contains_item_response_and_rubric():
@@ -71,3 +93,16 @@ def test_parse_score_json_rejects_missing_score():
         assert "score" in str(exc)
     else:
         raise AssertionError("expected ValueError")
+
+
+def test_score_item_error_names_the_item(tmp_path: Path):
+    rubric_path = tmp_path / "rubric.md"
+    rubric_path.write_text("0 to 1 rubric")
+
+    with pytest.raises(ValueError, match="q7.*85"):
+        score_item(
+            item={"id": "q7", "prompt": "Who?"},
+            response="answer",
+            rubric_path=rubric_path,
+            verifier=FakeVerifier('{"score": 85, "justification": "percent"}'),
+        )
