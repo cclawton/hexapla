@@ -12,6 +12,8 @@ import zipfile
 from pathlib import Path
 from typing import Any
 
+from .scoring import check_score
+
 
 class InspectLogError(ValueError):
     """The Inspect log cannot be mapped into a Hexapla matrix."""
@@ -77,10 +79,12 @@ def _sample_to_result(sample: dict[str, Any]) -> dict[str, Any]:
         raise InspectLogError("Inspect sample is missing id")
 
     score = (sample.get("scores") or {}).get("hexapla_scorer")
-    if not isinstance(score, dict) or not isinstance(score.get("value"), (int, float)):
-        raise InspectLogError(f"{item_id} has no numeric hexapla_scorer value")
-    if score["value"] != score["value"]:
-        raise InspectLogError(f"{item_id} hexapla_scorer value is NaN")
+    if not isinstance(score, dict):
+        raise InspectLogError(f"{item_id} has no hexapla_scorer score")
+    try:
+        score_value = check_score(score.get("value"))
+    except ValueError as exc:
+        raise InspectLogError(f"{item_id}: {exc}") from exc
 
     completion = ((sample.get("output") or {}).get("completion")) or ""
     generate, verifier = _split_model_calls(sample, completion)
@@ -94,7 +98,7 @@ def _sample_to_result(sample: dict[str, Any]) -> dict[str, Any]:
         "item_id": item_id,
         "epoch": sample.get("epoch", 1),
         "candidate": candidate,
-        "score": float(score["value"]),
+        "score": score_value,
         "justification": score.get("explanation") or "",
         "cost_usd": cost,
         "verifier_cost_usd": _call_cost(verifier),

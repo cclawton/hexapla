@@ -71,8 +71,22 @@ def _parse_first_json(text: str) -> dict[str, Any] | None:
     return None
 
 
+def check_score(value: Any) -> float:
+    """Return a valid score, or raise ValueError.
+
+    An invalid score is never clamped. A verifier that answers 85 has used the
+    wrong scale, and clamping would record that as a perfect 1.0.
+    """
+
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        raise ValueError(f"Verifier 'score' must be a number, got {value!r}")
+    if not 0 <= value <= 1:  # also false for NaN
+        raise ValueError(f"Verifier 'score' must be from 0 to 1, got {value!r}")
+    return float(value)
+
+
 def parse_score_json(text: str) -> ScoreResult:
-    """Parse verifier JSON into a ScoreResult."""
+    """Parse verifier JSON into a ScoreResult, rejecting a malformed verdict."""
 
     data = _parse_first_json(text)
     if data is None:
@@ -80,14 +94,11 @@ def parse_score_json(text: str) -> ScoreResult:
     if "score" not in data:
         raise ValueError("Verifier JSON must include 'score'")
 
-    try:
-        raw_score = float(data["score"])
-    except (TypeError, ValueError) as exc:
-        raise ValueError("Verifier 'score' must be numeric") from exc
-
-    score = max(0.0, min(1.0, raw_score))
-    justification = str(data.get("justification", ""))
-    flags_value = data.get("flags", [])
+    score = check_score(data["score"])
+    justification = data.get("justification")
+    if not isinstance(justification, str) or not justification.strip():
+        raise ValueError("Verifier JSON must include a non-empty 'justification'")
+    flags_value = data.get("flags") or []
     flags = [str(flag) for flag in flags_value] if isinstance(flags_value, list) else [str(flags_value)]
     return ScoreResult(score=score, justification=justification, flags=flags)
 
@@ -128,4 +139,7 @@ def score_item(
         temperature=0.0,
         max_tokens=max_tokens,
     )
-    return parse_score_json(result.text)
+    try:
+        return parse_score_json(result.text)
+    except ValueError as exc:
+        raise ValueError(f"item {item.get('id', '?')}: {exc}") from exc

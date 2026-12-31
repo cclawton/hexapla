@@ -5,11 +5,9 @@ from pathlib import Path
 import pytest
 
 from hexapla.inspect_scorer import (
-    _parse_first_json,
     _parse_score_json,
     _build_scoring_prompt,
     hexapla_scorer,
-    ScoreResult,
 )
 
 VALID_ITEM = {
@@ -50,6 +48,13 @@ def test_parse_score_json_handles_malformed_json():
     """Test that _parse_score_json raises ValueError for malformed JSON."""
     with pytest.raises(ValueError, match="did not contain JSON"):
         _parse_score_json("Here is some text {not valid json")
+
+
+@pytest.mark.parametrize("score", ["85", "-3", "NaN", "true"])
+def test_parse_score_json_rejects_invalid_scores(score):
+    """The Inspect path applies the same verdict check as the native path."""
+    with pytest.raises(ValueError, match="'score'"):
+        _parse_score_json(f'{{"score": {score}, "justification": "bad"}}')
 
 
 def test_build_scoring_prompt_contains_rubric_and_item():
