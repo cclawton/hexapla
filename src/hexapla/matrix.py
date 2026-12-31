@@ -85,12 +85,20 @@ class EvaluationMatrix:
             "aggregates": self.aggregates(),
         }
 
+    def _file_stem(self) -> str:
+        safe_version = self.matrix_version.replace(":", "-").replace("/", "-")
+        return f"evaluation_matrix_{safe_version}"
+
+    def partial_path(self, output_dir: str | Path) -> Path:
+        """Where results are kept, one JSON object per line, until a run finishes."""
+
+        return Path(output_dir) / f"{self._file_stem()}.partial.jsonl"
+
     def save(self, output_dir: str | Path) -> tuple[Path, Path]:
         output = Path(output_dir)
         output.mkdir(parents=True, exist_ok=True)
-        safe_version = self.matrix_version.replace(":", "-").replace("/", "-")
-        json_path = output / f"evaluation_matrix_{safe_version}.json"
-        csv_path = output / f"evaluation_matrix_{safe_version}.csv"
+        json_path = output / f"{self._file_stem()}.json"
+        csv_path = output / f"{self._file_stem()}.csv"
 
         json_path.write_text(json.dumps(self.to_dict(), indent=2, ensure_ascii=False), encoding="utf-8")
         with csv_path.open("w", newline="", encoding="utf-8") as handle:

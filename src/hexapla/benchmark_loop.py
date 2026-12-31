@@ -62,7 +62,11 @@ def run_benchmark(
     verifier: VerifierBackend,
     scorer: Callable[[dict, str], ScoreResult] | None = None,
 ) -> tuple[EvaluationMatrix, tuple[Path, Path]]:
-    """Run every SUT over every eval item and write matrix artefacts."""
+    """Run every SUT over every eval item and write matrix artefacts.
+
+    Each result is saved as it arrives, so a stopped run keeps what it has. The
+    partial file is removed once the full matrix is written.
+    """
 
     if not suts:
         raise ValueError("At least one system under test is required")
@@ -86,27 +90,34 @@ def run_benchmark(
             return scorer(item, response)
         return score_item(item=item, response=response, rubric_path=config.rubric_path, verifier=verifier)
 
-    for sut in suts:
-        for item in items:
-            if config.max_cost_usd is not None and total_cost >= config.max_cost_usd:
-                raise RuntimeError(f"Benchmark cost limit reached: ${total_cost:.4f}")
+    partial_path = matrix.partial_path(config.output_dir)
+    if partial_path.exists():
+        raise FileExistsError(
+            f"{partial_path} holds partial results from a stopped run. Move it, or use another matrix version."
+        )
+    partial_path.parent.mkdir(parents=True, exist_ok=True)
 
-            sut_result = sut.call(str(item["prompt"]))
-            total_cost += sut_result.cost_usd
-            score = apply_score(item, sut_result.response)
+    try:
+        for sut in suts:
+            for item in items:
+                if config.max_cost_usd is not None and total_cost >= config.max_cost_usd:
+                    raise RuntimeError(f"Benchmark cost limit reached: ${total_cost:.4f}")
 
-            contamination = {"variance": 0.0, "flagged": False, "scores": []}
-            if config.contamination:
-                contamination_result = screen_contamination(
-                    item=item,
-                    sut=sut,
-                    scorer=apply_score,
-                    threshold=config.contamination_threshold,
-                )
-                contamination = contamination_result.to_dict()
+                sut_result = sut.call(str(item["prompt"]))
+                total_cost += sut_result.cost_usd
+                score = apply_score(item, sut_result.response)
 
-            matrix.add_result(
-                MatrixResult(
+                contamination = {"variance": 0.0, "flagged": False, "scores": []}
+                if config.contamination:
+                    contamination_result = screen_contamination(
+                        item=item,
+                        sut=sut,
+                        scorer=apply_score,
+                        threshold=config.contamination_threshold,
+                    )
+                    contamination = contamination_result.to_dict()
+
+                result = MatrixResult(
                     item_id=str(item["id"]),
                     candidate=sut.name,
                     score=score.score,
@@ -117,7 +128,14 @@ def run_benchmark(
                     contamination=contamination,
                     response=sut_result.response,
                 )
-            )
+                matrix.add_result(result)
+                with partial_path.open("a", encoding="utf-8") as handle:
+                    handle.write(json.dumps(result.to_dict(), ensure_ascii=False) + "\n")
+    except BaseException as exc:  # includes Ctrl-C: the results so far are paid for
+        if partial_path.exists():
+            exc.add_note(f"Results so far are in {partial_path}")
+        raise
 
     paths = matrix.save(config.output_dir)
+    partial_path.unlink(missing_ok=True)
     return matrix, paths
