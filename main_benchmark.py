@@ -13,6 +13,7 @@ from hexapla.benchmark_loop import BenchmarkConfig, load_eval_set, run_benchmark
 from hexapla.config import Config
 from hexapla.inspect_adapter import build_inspect_task_source, export_inspect_jsonl, to_inspect_samples
 from hexapla.inspect_log import matrix_from_inspect_log, write_inspect_matrix
+from hexapla.report import comparison_report
 from hexapla.scoring import ScoreResult
 from hexapla.sut_contract import load_sut_contract
 
@@ -42,6 +43,13 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         parser.add_argument("--eval-set", required=True, type=Path, help="Canonical Hexapla eval set JSONL")
         parser.add_argument("--rubric", required=True, type=Path, help="Scoring rubric markdown")
         parser.add_argument("--matrix-version", required=True, help="Matrix version, e.g. v20260720")
+        return parser.parse_args(argv)
+
+    if argv and argv[0] == "report":
+        parser = argparse.ArgumentParser(description="Compare candidates in a matrix as a short markdown table.")
+        parser.add_argument("command", choices=["report"])
+        parser.add_argument("--matrix", required=True, type=Path, help="Evaluation matrix JSON")
+        parser.add_argument("--output", type=Path, help="Write the markdown here instead of printing it")
         return parser.parse_args(argv)
 
     parser = argparse.ArgumentParser(description="Run a Hexapla Stage 4 benchmark.")
@@ -103,6 +111,15 @@ def main() -> int:
         print(f"Wrote {json_path}")
         print(f"Wrote {csv_path}")
         print(json.dumps(matrix["aggregates"], indent=2, sort_keys=True))
+        return 0
+
+    if args.command == "report":
+        report = comparison_report(json.loads(args.matrix.read_text(encoding="utf-8")))
+        if args.output:
+            args.output.write_text(report, encoding="utf-8")
+            print(f"Wrote {args.output}")
+        else:
+            print(report, end="")
         return 0
 
     config = Config()

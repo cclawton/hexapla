@@ -37,6 +37,13 @@ PYTHONPATH=src python main_benchmark.py \
 
 The smoke test uses a deterministic local echo system and scorer. It does not call any network API.
 
+To compare candidates in a finished run as a short markdown table:
+
+```bash
+PYTHONPATH=src python main_benchmark.py report \
+  --matrix benchmarks/results/evaluation_matrix_vsmoke.json
+```
+
 ## Licence
 
 Copyright 2026 the Hexapla contributors.
