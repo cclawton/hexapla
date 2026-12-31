@@ -17,3 +17,6 @@ PYTHONPATH=src python main_benchmark.py \
 This writes:
 - `benchmarks/results/evaluation_matrix_vsmoke.json`
 - `benchmarks/results/evaluation_matrix_vsmoke.csv`
+
+If a run stops early, the results so far are in `benchmarks/results/evaluation_matrix_vsmoke.partial.jsonl`.
+Move that file before running the same matrix version again.

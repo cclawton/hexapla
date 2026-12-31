@@ -1,6 +1,8 @@
 import json
 from pathlib import Path
 
+import pytest
+
 from hexapla.benchmark_loop import BenchmarkConfig, load_eval_set, run_benchmark
 from hexapla.scoring import ScoreResult
 from hexapla.sut_contract import EchoSUT
@@ -88,3 +90,92 @@ def test_run_benchmark_can_use_custom_scorer_and_limit_items(tmp_path: Path):
     assert len(matrix.results) == 1
     assert matrix.results[0].score == 1.0
     assert matrix.results[0].item_id == "q1"
+
+
+def _three_item_config(tmp_path: Path, **overrides) -> BenchmarkConfig:
+    eval_path = tmp_path / "eval.jsonl"
+    rubric_path = tmp_path / "rubric.md"
+    eval_path.write_text("".join(f'{{"id": "q{n}", "prompt": "P{n}"}}\n' for n in (1, 2, 3)))
+    rubric_path.write_text("score 0 to 1")
+    settings = {"matrix_version": "vtest", "contamination": False} | overrides
+    return BenchmarkConfig(
+        concordance="smoke", eval_set_path=eval_path, rubric_path=rubric_path, output_dir=tmp_path / "out", **settings
+    )
+
+
+def _fails_on(item_id: str, error: type[BaseException] = ValueError):
+    def scorer(item, response):
+        if item["id"] == item_id:
+            raise error("stopped here")
+        return ScoreResult(0.5, "ok", [])
+
+    return scorer
+
+
+def _run(config: BenchmarkConfig, scorer, sut=None):
+    return run_benchmark(config, [sut or EchoSUT("echo")], FakeVerifier(), scorer=scorer)
+
+
+@pytest.mark.parametrize("error", [ValueError, KeyboardInterrupt])
+def test_stopped_run_keeps_the_results_it_already_has(tmp_path: Path, error):
+    config = _three_item_config(tmp_path)
+
+    with pytest.raises(error) as caught:
+        _run(config, _fails_on("q3", error))
+
+    partial = config.output_dir / "evaluation_matrix_vtest.partial.jsonl"
+    rows = [json.loads(line) for line in partial.read_text(encoding="utf-8").splitlines()]
+    assert [(row["item_id"], row["score"], row["response"]) for row in rows] == [("q1", 0.5, "P1"), ("q2", 0.5, "P2")]
+    assert str(partial) in " ".join(caught.value.__notes__)
+    assert not (config.output_dir / "evaluation_matrix_vtest.json").exists()
+
+
+def test_each_result_is_on_disk_before_the_next_item_starts(tmp_path: Path):
+    config = _three_item_config(tmp_path)
+    partial = config.output_dir / "evaluation_matrix_vtest.partial.jsonl"
+    saved_before = []
+
+    def scorer(item, response):
+        saved_before.append(len(partial.read_text().splitlines()) if partial.exists() else 0)
+        return ScoreResult(0.5, "ok", [])
+
+    _run(config, scorer)
+    assert saved_before == [0, 1, 2]
+
+
+def test_finished_run_leaves_only_the_matrix(tmp_path: Path):
+    config = _three_item_config(tmp_path)
+    _run(config, lambda item, response: ScoreResult(0.5, "ok", []))
+    assert sorted(path.name for path in config.output_dir.iterdir()) == [
+        "evaluation_matrix_vtest.csv",
+        "evaluation_matrix_vtest.json",
+    ]
+
+
+def test_run_refuses_to_overwrite_partial_results_before_calling_a_model(tmp_path: Path):
+    config = _three_item_config(tmp_path)
+    with pytest.raises(ValueError):
+        _run(config, _fails_on("q2"))
+    partial = config.output_dir / "evaluation_matrix_vtest.partial.jsonl"
+    before = partial.read_text()
+
+    class CountingSUT(EchoSUT):
+        calls = 0
+
+        def call(self, prompt, **kwargs):
+            self.calls += 1
+            return super().call(prompt, **kwargs)
+
+    sut = CountingSUT("echo")
+    with pytest.raises(FileExistsError, match="partial"):
+        _run(config, _fails_on("q3"), sut)
+    assert sut.calls == 0
+    assert partial.read_text() == before
+
+
+def test_run_that_fails_before_any_result_leaves_nothing_in_the_way(tmp_path: Path):
+    config = _three_item_config(tmp_path)
+    with pytest.raises(ValueError):
+        _run(config, _fails_on("q1"))
+    matrix, _ = _run(config, lambda item, response: ScoreResult(0.5, "ok", []))
+    assert len(matrix.results) == 3
