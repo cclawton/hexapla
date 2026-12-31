@@ -1,0 +1,10 @@
+{
+  "candidates": [
+    {
+      "name": "local-open-weights",
+      "type": "local",
+      "model": "your-model:tag",
+      "base_url": "http://127.0.0.1:11434/v1"
+    }
+  ]
+}
