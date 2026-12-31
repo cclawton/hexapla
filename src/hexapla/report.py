@@ -27,8 +27,14 @@ def comparison_report(matrix: dict[str, Any]) -> str:
     if len({frozenset(r["item_id"] for r in results) for results in rows.values()}) > 1:
         lines += ["**The candidates did not all run the same items, so their means are not comparable.**", ""]
 
+    if any(r.get("truncated") for r in matrix["results"]):
+        lines += [
+            "**Some answers were cut off by the token limit. Their scores are for a fragment, and the means include them.**",
+            "",
+        ]
+
     lines += _table(
-        ["Candidate", "Mean score", "Items run", "Cost of scored answers (USD)", "Cost of whole run (USD)", "Mean latency", "Contamination check"],
+        ["Candidate", "Mean score", "Items run", "Cost of scored answers (USD)", "Cost of whole run (USD)", "Mean latency", "Contamination check", "Answers cut off"],
         [_summary_row(name, rows[name], matrix["aggregates"][name]) for name in candidates],
     )
     item_ids = dict.fromkeys(r["item_id"] for r in matrix["results"])
@@ -41,7 +47,7 @@ def comparison_report(matrix: dict[str, Any]) -> str:
 
 def _summary_row(name: str, results: list[dict[str, Any]], totals: dict[str, Any]) -> list[str]:
     if not results:
-        return [name, NOT_RUN, "0", NOT_RUN, NOT_RUN, NOT_RUN, NOT_RUN]
+        return [name, NOT_RUN, "0", NOT_RUN, NOT_RUN, NOT_RUN, NOT_RUN, NOT_RUN]
     latency = totals["mean_latency_ms"]
     return [
         name,
@@ -51,6 +57,7 @@ def _summary_row(name: str, results: list[dict[str, Any]], totals: dict[str, Any
         _usd(totals.get("run_cost_usd")),  # absent from older matrices
         UNKNOWN if latency is None else f"{latency / 1000:.2f} s",
         _screening(results),
+        _cut_off(results),
     ]
 
 
@@ -68,9 +75,21 @@ def _screening(results: list[dict[str, Any]]) -> str:
     return f"{text}, {missing} {NOT_SCREENED}" if missing else text
 
 
+def _cut_off(results: list[dict[str, Any]]) -> str:
+    known = [r["truncated"] for r in results if r.get("truncated") is not None]  # absent from older matrices
+    if not known:
+        return UNKNOWN
+    text = f"{sum(known)} of {len(known)}"
+    missing = len(results) - len(known)
+    return f"{text}, {missing} {UNKNOWN}" if missing else text
+
+
 def _item_score(results: list[dict[str, Any]], item_id: str) -> str:
-    scores = [r["score"] for r in results if r["item_id"] == item_id]
-    return f"{sum(scores) / len(scores):.2f}" if scores else NOT_RUN
+    rows = [r for r in results if r["item_id"] == item_id]
+    if not rows:
+        return NOT_RUN
+    mark = " (cut off)" if any(r.get("truncated") for r in rows) else ""
+    return f"{sum(r['score'] for r in rows) / len(rows):.2f}{mark}"
 
 
 def _table(header: list[str], rows: list[list[str]]) -> list[str]:

@@ -90,6 +90,7 @@ class ChatResult:
 
     text: str
     usage: Usage
+    truncated: bool = False  # stopped by the token limit, so the text is a fragment
 
 
 class Backend:
@@ -145,7 +146,7 @@ class Backend:
                     "cost": 0.0 if self.free else getattr(resp.usage, "cost", None),
                 }
             )
-        return ChatResult(text=text, usage=self.usage)
+        return ChatResult(text=text, usage=self.usage, truncated=resp.choices[0].finish_reason == "length")
 
     @property
     def cost_usd(self) -> float:

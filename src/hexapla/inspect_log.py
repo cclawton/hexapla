@@ -110,7 +110,16 @@ def _sample_to_result(sample: dict[str, Any]) -> dict[str, Any]:
         },
         "scorer_flags": list(flags),
         "response": completion,
+        "truncated": _was_cut_off(sample),
     }
+
+
+def _was_cut_off(sample: dict[str, Any]) -> bool | None:
+    """Whether the answer hit a token limit. None when the log does not say."""
+
+    choices = (sample.get("output") or {}).get("choices") or []
+    reason = choices[0].get("stop_reason") if choices else None
+    return None if reason in (None, "unknown") else reason in ("max_tokens", "model_length")
 
 
 def _split_model_calls(
@@ -198,6 +207,7 @@ def write_inspect_matrix(matrix: dict[str, Any], output_dir: str | Path) -> tupl
         "latency_ms",
         "trace_id",
         "contamination_flagged",
+        "truncated",
         "response",
     ]
     with csv_path.open("w", newline="", encoding="utf-8") as handle:
@@ -220,6 +230,7 @@ def write_inspect_matrix(matrix: dict[str, Any], output_dir: str | Path) -> tupl
                     "latency_ms": "" if result["latency_ms"] is None else result["latency_ms"],
                     "trace_id": result["trace_id"],
                     "contamination_flagged": flagged,
+                    "truncated": "unknown" if result["truncated"] is None else result["truncated"],
                     "response": result["response"],
                 }
             )

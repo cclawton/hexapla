@@ -36,7 +36,7 @@ def _row(report, first_cell):
 
 def test_summary_has_one_row_per_candidate():
     report = comparison_report(_matrix(_result("q1", "alpha", 1.0), _result("q2", "alpha", 0.5), _result("q1", "beta", 0.25), _result("q2", "beta", 0.5)))
-    assert _row(report, "alpha") == ["alpha", "0.75", "2", "0.000036", "0.000036", "1.20 s", "0 of 2 flagged"]
+    assert _row(report, "alpha") == ["alpha", "0.75", "2", "0.000036", "0.000036", "1.20 s", "0 of 2 flagged", "0 of 2"]
     assert _row(report, "beta")[1] == "0.38"
 
 
@@ -67,7 +67,7 @@ def test_candidates_that_ran_different_items_are_called_out():
 
 def test_candidate_with_no_results_is_not_shown_as_zero():
     report = comparison_report(_matrix(_result("q1", "alpha", 1.0), candidates=["ghost"]))
-    assert _row(report, "ghost") == ["ghost", "not run", "0", "not run", "not run", "not run", "not run"]
+    assert _row(report, "ghost") == ["ghost", "not run", "0", "not run", "not run", "not run", "not run", "not run"]
 
 
 @pytest.mark.parametrize(

@@ -25,6 +25,7 @@ class SUTResult:
     cost_usd: float
     trace_id: str
     raw: dict[str, Any] = field(default_factory=dict)
+    truncated: bool = False  # stopped by the token limit, so the response is a fragment
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -33,6 +34,7 @@ class SUTResult:
             "cost_usd": self.cost_usd,
             "trace_id": self.trace_id,
             "raw": self.raw,
+            "truncated": self.truncated,
         }
 
 
@@ -108,6 +110,7 @@ class OpenRouterSUT:
             cost_usd=cost_delta,
             trace_id=f"{self.metadata['backend']}-{uuid.uuid4().hex[:12]}",
             raw={"usage": result.usage.to_dict(), "model": self.model},
+            truncated=result.truncated,
         )
 
 
