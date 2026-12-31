@@ -100,8 +100,9 @@ class Backend:
     so costs are tracked separately.
     """
 
-    def __init__(self, model: str, config: Config) -> None:
+    def __init__(self, model: str, config: Config, *, free: bool = False) -> None:
         self.model = model
+        self.free = free  # runs on this machine, so no call is billed
         self.config = config
         self.usage = Usage(model=model)
         self._client = OpenAI(
@@ -140,7 +141,8 @@ class Backend:
                 {
                     "prompt_tokens": resp.usage.prompt_tokens,
                     "completion_tokens": resp.usage.completion_tokens,
-                    "cost": getattr(resp.usage, "cost", None),  # OpenRouter bills in the response
+                    # OpenRouter bills in the response
+                    "cost": 0.0 if self.free else getattr(resp.usage, "cost", None),
                 }
             )
         return ChatResult(text=text, usage=self.usage)

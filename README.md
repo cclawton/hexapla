@@ -37,6 +37,8 @@ PYTHONPATH=src python main_benchmark.py \
 
 The smoke test uses a deterministic local echo system and scorer. It does not call any network API.
 
+To run an open-weights model on your own machine, start a local server such as Ollama, put your model's name in `configs/local.example.json`, and pass that file as `--sut-contract`. No API key is needed for the candidate.
+
 To compare candidates in a finished run as a short markdown table:
 
 ```bash

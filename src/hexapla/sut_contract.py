@@ -8,8 +8,9 @@ from __future__ import annotations
 
 import time
 import uuid
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Any, Protocol
+from urllib.parse import urlsplit
 
 from .backend import Backend
 from .config import Config
@@ -105,9 +106,37 @@ class OpenRouterSUT:
             response=result.text,
             latency_ms=latency_ms,
             cost_usd=cost_delta,
-            trace_id=f"openrouter-{uuid.uuid4().hex[:12]}",
+            trace_id=f"{self.metadata['backend']}-{uuid.uuid4().hex[:12]}",
             raw={"usage": result.usage.to_dict(), "model": self.model},
         )
+
+
+OLLAMA_URL = "http://127.0.0.1:11434/v1"
+LOOPBACK_HOSTS = {"127.0.0.1", "localhost", "::1"}
+
+
+class LocalSUT(OpenRouterSUT):
+    """An open-weights model served on this machine.
+
+    Works with any server that speaks the OpenAI chat API, such as Ollama,
+    llama.cpp or LM Studio. It will not use another machine's address, or an
+    Ollama tag that the local server forwards to a cloud.
+    """
+
+    def __init__(self, name: str, model: str, config: Config, base_url: str = OLLAMA_URL) -> None:
+        if urlsplit(base_url).hostname not in LOOPBACK_HOSTS:
+            raise ValueError(f"Local candidate '{name}' must use an address on this machine, got {base_url}")
+        if model.endswith(("-cloud", ":cloud")):
+            raise ValueError(f"Local candidate '{name}' uses {model}, which runs in a cloud")
+        self._name = name
+        self.model = model
+        self.base_url = base_url
+        # The hosted key stays out of requests to a local server.
+        self.backend = Backend(model=model, config=replace(config, base_url=base_url, api_key="local"), free=True)
+
+    @property
+    def metadata(self) -> dict[str, Any]:
+        return {"backend": "local", "model": self.model, "base_url": self.base_url}
 
 
 def load_sut_contract(contract: dict[str, Any], config: Config) -> list[SystemUnderTest]:
@@ -137,6 +166,11 @@ def load_sut_contract(contract: dict[str, Any], config: Config) -> list[SystemUn
             if not model:
                 raise ValueError("OpenRouter candidates must define 'model'")
             suts.append(OpenRouterSUT(name=name, model=model, config=config))
+        elif candidate_type == "local":
+            model = candidate.get("model")
+            if not model:
+                raise ValueError("Local candidates must define 'model'")
+            suts.append(LocalSUT(name=name, model=model, config=config, base_url=candidate.get("base_url", OLLAMA_URL)))
         else:
             raise ValueError(f"Unsupported SUT type: {candidate_type}")
 
