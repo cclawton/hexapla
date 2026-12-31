@@ -36,3 +36,9 @@ def test_local_config_example_loads_without_an_api_key():
     contract = json.loads((CONFIG_DIR / "local.example.json").read_text(encoding="utf-8"))
     [sut] = load_sut_contract(contract, Config(api_key=""))
     assert isinstance(sut, LocalSUT)
+
+
+def test_retrieval_config_example_matches_its_corpus():
+    contract = json.loads((CONFIG_DIR / "retrieval.example.json").read_text(encoding="utf-8"))
+    [sut] = load_sut_contract(contract, Config(api_key=""))
+    assert sut.metadata["index_version"] == contract["candidates"][0]["index_version"]

@@ -39,6 +39,8 @@ The smoke test uses a deterministic local echo system and scorer. It does not ca
 
 To run an open-weights model on your own machine, start a local server such as Ollama, put your model's name in `configs/local.example.json`, and pass that file as `--sut-contract`. No API key is needed for the candidate. Add `"reasoning": false` to stop the model reasoning before it answers.
 
+To give a model passages to look up before it answers, see `configs/retrieval.example.json`. The corpus is a JSONL file, and every passage needs an `id`, `text`, `source` and `licence`. The run stops if the corpus no longer matches the pinned `index_version`.
+
 To compare candidates in a finished run as a short markdown table:
 
 ```bash

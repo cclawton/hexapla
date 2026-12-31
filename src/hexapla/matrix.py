@@ -25,6 +25,7 @@ class MatrixResult:
     screening_cost_usd: float = 0.0  # the contamination check's repeat calls
     verifier_cost_usd: float = 0.0
     truncated: bool = False  # the answer was stopped by the token limit
+    retrieval: dict[str, Any] | None = None  # the index version and the passages used
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -40,6 +41,7 @@ class MatrixResult:
             "contamination": self.contamination,
             "response": self.response,
             "truncated": self.truncated,
+            "retrieval": self.retrieval,
         }
 
 
