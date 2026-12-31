@@ -28,7 +28,7 @@ def comparison_report(matrix: dict[str, Any]) -> str:
         lines += ["**The candidates did not all run the same items, so their means are not comparable.**", ""]
 
     lines += _table(
-        ["Candidate", "Mean score", "Items run", "Cost of scored answers (USD)", "Mean latency", "Contamination check"],
+        ["Candidate", "Mean score", "Items run", "Cost of scored answers (USD)", "Cost of whole run (USD)", "Mean latency", "Contamination check"],
         [_summary_row(name, rows[name], matrix["aggregates"][name]) for name in candidates],
     )
     item_ids = dict.fromkeys(r["item_id"] for r in matrix["results"])
@@ -41,16 +41,21 @@ def comparison_report(matrix: dict[str, Any]) -> str:
 
 def _summary_row(name: str, results: list[dict[str, Any]], totals: dict[str, Any]) -> list[str]:
     if not results:
-        return [name, NOT_RUN, "0", NOT_RUN, NOT_RUN, NOT_RUN]
-    cost, latency = totals["total_cost"], totals["mean_latency_ms"]
+        return [name, NOT_RUN, "0", NOT_RUN, NOT_RUN, NOT_RUN, NOT_RUN]
+    latency = totals["mean_latency_ms"]
     return [
         name,
         f"{totals['mean_score']:.2f}",
         str(totals["items_run"]),
-        UNKNOWN if cost is None else f"{cost:.6f}",
+        _usd(totals["total_cost"]),
+        _usd(totals.get("run_cost_usd")),  # absent from older matrices
         UNKNOWN if latency is None else f"{latency / 1000:.2f} s",
         _screening(results),
     ]
+
+
+def _usd(cost: float | None) -> str:
+    return UNKNOWN if cost is None else f"{cost:.6f}"
 
 
 def _screening(results: list[dict[str, Any]]) -> str:

@@ -3,8 +3,8 @@
 Backend-agnostic: the loop never touches the API directly.
 All it sees is `chat(messages) -> (text, usage)`.
 
-Pricing is per-model, loaded from a simple table. Update PRICING
-when you add models or OpenRouter changes rates.
+Cost is what the provider bills in the response. A simple price table is the
+fallback when it bills nothing. Update PRICING if you rely on the fallback.
 """
 
 import json
@@ -56,7 +56,9 @@ class Usage:
     cost_usd: float = 0.0
     api_calls: int = 0
 
-    def add(self, usage_dict: dict[str, int]) -> None:
+    def add(self, usage_dict: dict[str, Any]) -> None:
+        """Count one call. The billed cost wins; the price table is the fallback."""
+
         pt = usage_dict.get("prompt_tokens", 0)
         ct = usage_dict.get("completion_tokens", 0)
         self.prompt_tokens += pt
@@ -64,6 +66,10 @@ class Usage:
         self.total_tokens += pt + ct
         self.api_calls += 1
 
+        billed = usage_dict.get("cost")
+        if isinstance(billed, (int, float)) and billed >= 0:  # false for NaN
+            self.cost_usd += billed
+            return
         in_rate, out_rate = get_pricing(self.model)
         self.cost_usd += (pt / 1_000_000 * in_rate) + (ct / 1_000_000 * out_rate)
 
@@ -134,6 +140,7 @@ class Backend:
                 {
                     "prompt_tokens": resp.usage.prompt_tokens,
                     "completion_tokens": resp.usage.completion_tokens,
+                    "cost": getattr(resp.usage, "cost", None),  # OpenRouter bills in the response
                 }
             )
         return ChatResult(text=text, usage=self.usage)

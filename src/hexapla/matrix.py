@@ -22,6 +22,8 @@ class MatrixResult:
     trace_id: str
     contamination: dict[str, Any] = field(default_factory=dict)
     response: str = ""
+    screening_cost_usd: float = 0.0  # the contamination check's repeat calls
+    verifier_cost_usd: float = 0.0
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -30,6 +32,8 @@ class MatrixResult:
             "score": self.score,
             "justification": self.justification,
             "cost_usd": self.cost_usd,
+            "screening_cost_usd": self.screening_cost_usd,
+            "verifier_cost_usd": self.verifier_cost_usd,
             "latency_ms": self.latency_ms,
             "trace_id": self.trace_id,
             "contamination": self.contamination,
@@ -61,14 +65,23 @@ class EvaluationMatrix:
                 aggregates[candidate] = {
                     "mean_score": 0.0,
                     "total_cost": 0.0,
+                    "screening_cost_usd": 0.0,
+                    "verifier_cost_usd": 0.0,
+                    "run_cost_usd": 0.0,
                     "mean_latency_ms": 0.0,
                     "items_run": 0,
                 }
                 continue
             count = len(candidate_results)
+            answers = sum(r.cost_usd for r in candidate_results)
+            screening = sum(r.screening_cost_usd for r in candidate_results)
+            verifier = sum(r.verifier_cost_usd for r in candidate_results)
             aggregates[candidate] = {
                 "mean_score": round(sum(r.score for r in candidate_results) / count, 6),
-                "total_cost": round(sum(r.cost_usd for r in candidate_results), 6),
+                "total_cost": round(answers, 6),
+                "screening_cost_usd": round(screening, 6),
+                "verifier_cost_usd": round(verifier, 6),
+                "run_cost_usd": round(answers + screening + verifier, 6),
                 "mean_latency_ms": round(sum(r.latency_ms for r in candidate_results) / count, 3),
                 "items_run": count,
             }
@@ -110,6 +123,8 @@ class EvaluationMatrix:
                     "score",
                     "justification",
                     "cost_usd",
+                    "screening_cost_usd",
+                    "verifier_cost_usd",
                     "latency_ms",
                     "trace_id",
                     "contamination_flagged",
@@ -124,6 +139,8 @@ class EvaluationMatrix:
                         "score": result.score,
                         "justification": result.justification,
                         "cost_usd": result.cost_usd,
+                        "screening_cost_usd": result.screening_cost_usd,
+                        "verifier_cost_usd": result.verifier_cost_usd,
                         "latency_ms": result.latency_ms,
                         "trace_id": result.trace_id,
                         "contamination_flagged": result.contamination.get("flagged", False),

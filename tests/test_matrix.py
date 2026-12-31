@@ -38,6 +38,9 @@ def test_evaluation_matrix_adds_results_and_aggregates():
     assert data["aggregates"]["glm"] == {
         "mean_score": 0.75,
         "total_cost": 0.3,
+        "screening_cost_usd": 0.0,
+        "verifier_cost_usd": 0.0,
+        "run_cost_usd": 0.3,
         "mean_latency_ms": 150.0,
         "items_run": 2,
     }

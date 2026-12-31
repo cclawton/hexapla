@@ -148,3 +148,15 @@ def test_inspect_log_rejects_invalid_scores(tmp_path: Path, value):
 
     with pytest.raises(InspectLogError, match="ozrock-001"):
         matrix_from_inspect_log(log_path, concordance="c", eval_set="e", rubric="r", matrix_version="v")
+
+
+@pytest.mark.parametrize("verifier_cost, run_cost", [(0.00011, 0.000116), (None, None)])
+def test_inspect_run_cost_is_unknown_unless_every_call_is_priced(tmp_path: Path, verifier_cost, run_cost):
+    sample = _sample()
+    sample["events"][1]["call"]["response"]["usage"]["cost"] = verifier_cost
+    log_path = tmp_path / "run.eval"
+    _write_eval(log_path, [sample])
+
+    matrix = matrix_from_inspect_log(log_path, concordance="c", eval_set="e", rubric="r", matrix_version="v")
+    [totals] = matrix["aggregates"].values()
+    assert totals["run_cost_usd"] == run_cost

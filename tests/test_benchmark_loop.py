@@ -9,6 +9,8 @@ from hexapla.sut_contract import EchoSUT
 
 
 class FakeVerifier:
+    cost_usd = 0.0
+
     def chat(self, messages, temperature=0.0, max_tokens=None):
         class Result:
             text = '{"score": 0.5, "justification": "deterministic", "flags": []}'
