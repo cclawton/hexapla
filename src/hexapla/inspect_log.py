@@ -162,10 +162,12 @@ def _aggregates(candidates: list[str], results: list[dict[str, Any]]) -> dict[st
         latencies = [row["latency_ms"] for row in rows if row["latency_ms"] is not None]
         verifier_costs = [row["verifier_cost_usd"] for row in rows if row["verifier_cost_usd"] is not None]
         cost_complete = all(cost is not None for cost in costs)
+        every_call_priced = cost_complete and len(verifier_costs) == count
         aggregates[candidate] = {
             "mean_score": round(sum(row["score"] for row in rows) / count, 6) if count else 0.0,
             "total_cost": round(sum(costs), 6) if cost_complete and costs else None,
             "verifier_cost_usd": round(sum(verifier_costs), 6) if verifier_costs else None,
+            "run_cost_usd": round(sum(costs) + sum(verifier_costs), 6) if every_call_priced else None,
             "mean_latency_ms": round(sum(latencies) / len(latencies), 3) if latencies else None,
             "items_run": count,
             "cost_complete": cost_complete,

@@ -36,7 +36,7 @@ def _row(report, first_cell):
 
 def test_summary_has_one_row_per_candidate():
     report = comparison_report(_matrix(_result("q1", "alpha", 1.0), _result("q2", "alpha", 0.5), _result("q1", "beta", 0.25), _result("q2", "beta", 0.5)))
-    assert _row(report, "alpha") == ["alpha", "0.75", "2", "0.000036", "1.20 s", "0 of 2 flagged"]
+    assert _row(report, "alpha") == ["alpha", "0.75", "2", "0.000036", "0.000036", "1.20 s", "0 of 2 flagged"]
     assert _row(report, "beta")[1] == "0.38"
 
 
@@ -67,7 +67,7 @@ def test_candidates_that_ran_different_items_are_called_out():
 
 def test_candidate_with_no_results_is_not_shown_as_zero():
     report = comparison_report(_matrix(_result("q1", "alpha", 1.0), candidates=["ghost"]))
-    assert _row(report, "ghost") == ["ghost", "not run", "0", "not run", "not run", "not run"]
+    assert _row(report, "ghost") == ["ghost", "not run", "0", "not run", "not run", "not run", "not run"]
 
 
 @pytest.mark.parametrize(
@@ -75,18 +75,24 @@ def test_candidate_with_no_results_is_not_shown_as_zero():
     [(FLAGGED, "1 of 1 flagged"), (NOT_SCREENED, "not screened"), ({}, "not screened"), ({"available": False}, "not screened")],
 )
 def test_unscreened_results_are_never_shown_as_clean(contamination, shown):
-    assert _row(comparison_report(_matrix(_result("q1", "alpha", 1.0, contamination))), "alpha")[5] == shown
+    assert _row(comparison_report(_matrix(_result("q1", "alpha", 1.0, contamination))), "alpha")[6] == shown
 
 
 def test_partly_screened_results_say_so():
     report = comparison_report(_matrix(_result("q1", "alpha", 1.0), _result("q2", "alpha", 1.0, NOT_SCREENED)))
-    assert _row(report, "alpha")[5] == "0 of 1 flagged, 1 not screened"
+    assert _row(report, "alpha")[6] == "0 of 1 flagged, 1 not screened"
 
 
 def test_unknown_cost_and_latency_are_not_shown_as_zero():
     matrix = _matrix(_result("q1", "alpha", 1.0))
-    matrix["aggregates"]["alpha"] |= {"total_cost": None, "mean_latency_ms": None}
-    assert _row(comparison_report(matrix), "alpha")[3:5] == ["unknown", "unknown"]
+    matrix["aggregates"]["alpha"] |= {"total_cost": None, "run_cost_usd": None, "mean_latency_ms": None}
+    assert _row(comparison_report(matrix), "alpha")[3:6] == ["unknown", "unknown", "unknown"]
+
+
+def test_matrix_from_before_run_costs_were_recorded_says_unknown():
+    matrix = _matrix(_result("q1", "alpha", 1.0))
+    del matrix["aggregates"]["alpha"]["run_cost_usd"]
+    assert _row(comparison_report(matrix), "alpha")[4] == "unknown"
 
 
 def test_pipes_in_names_do_not_break_the_table():

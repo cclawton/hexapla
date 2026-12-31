@@ -26,6 +26,11 @@ class ScoreResult:
 
 
 class VerifierBackend(Protocol):
+    @property
+    def cost_usd(self) -> float:
+        """Running total for every call so far."""
+        ...
+
     def chat(
         self,
         messages: list[dict[str, str]],

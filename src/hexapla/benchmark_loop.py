@@ -12,13 +12,13 @@ import json
 from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
-from typing import Callable
+from typing import Any, Callable
 
 from .contamination import screen_contamination
 from .matrix import EvaluationMatrix, MatrixResult
 from .schema import validate_eval_item, validate_eval_set
 from .scoring import ScoreResult, VerifierBackend, score_item
-from .sut_contract import SystemUnderTest
+from .sut_contract import SUTResult, SystemUnderTest
 
 
 @dataclass(frozen=True)
@@ -29,7 +29,7 @@ class BenchmarkConfig:
     output_dir: Path
     matrix_version: str | None = None
     max_items: int | None = None
-    max_cost_usd: float | None = None
+    max_cost_usd: float | None = None  # covers answers, screening and the verifier
     contamination: bool = True
     contamination_threshold: float = 0.2
 
@@ -52,6 +52,43 @@ def load_eval_set(path: str | Path, *, strict: bool = False) -> list[dict]:
     return items
 
 
+class _Spend:
+    """Every paid call in a run, and the cap on them."""
+
+    def __init__(self, cap: float | None, verifier: VerifierBackend | None) -> None:
+        self.cap = cap
+        self.verifier = verifier
+        self.sut_cost = 0.0
+        self._verifier_start = verifier.cost_usd if verifier else 0.0
+
+    @property
+    def verifier_cost(self) -> float:
+        return self.verifier.cost_usd - self._verifier_start if self.verifier else 0.0
+
+    def check(self) -> None:
+        total = self.sut_cost + self.verifier_cost
+        if self.cap is not None and total >= self.cap:
+            raise RuntimeError(f"Benchmark cost limit reached: ${total:.4f} spent, limit ${self.cap:.4f}")
+
+
+class _MeteredSUT:
+    """A candidate whose calls all count, including the screening repeats."""
+
+    def __init__(self, sut: SystemUnderTest, spend: _Spend) -> None:
+        self.name = sut.name
+        self.metadata = sut.metadata
+        self.costs: list[float] = []
+        self._sut = sut
+        self._spend = spend
+
+    def call(self, prompt: str, **kwargs: Any) -> SUTResult:
+        self._spend.check()
+        result = self._sut.call(prompt, **kwargs)
+        self.costs.append(result.cost_usd)
+        self._spend.sut_cost += result.cost_usd
+        return result
+
+
 def _default_version() -> str:
     return "v" + datetime.now().strftime("%Y%m%d-%H%M%S")
 
@@ -66,6 +103,9 @@ def run_benchmark(
 
     Each result is saved as it arrives, so a stopped run keeps what it has. The
     partial file is removed once the full matrix is written.
+
+    The cost cap is checked before each call to a candidate, so a run can pass
+    it by one answer and its scoring. The cost of a custom `scorer` is not seen.
     """
 
     if not suts:
@@ -83,7 +123,7 @@ def run_benchmark(
         matrix_version=config.matrix_version or _default_version(),
     )
 
-    total_cost = 0.0
+    spend = _Spend(config.max_cost_usd, verifier if scorer is None else None)
 
     def apply_score(item: dict, response: str) -> ScoreResult:
         if scorer is not None:
@@ -100,18 +140,16 @@ def run_benchmark(
     try:
         for sut in suts:
             for item in items:
-                if config.max_cost_usd is not None and total_cost >= config.max_cost_usd:
-                    raise RuntimeError(f"Benchmark cost limit reached: ${total_cost:.4f}")
-
-                sut_result = sut.call(str(item["prompt"]))
-                total_cost += sut_result.cost_usd
+                metered = _MeteredSUT(sut, spend)
+                verifier_before = spend.verifier_cost
+                sut_result = metered.call(str(item["prompt"]))
                 score = apply_score(item, sut_result.response)
 
                 contamination = {"variance": 0.0, "flagged": False, "scores": []}
                 if config.contamination:
                     contamination_result = screen_contamination(
                         item=item,
-                        sut=sut,
+                        sut=metered,
                         scorer=apply_score,
                         threshold=config.contamination_threshold,
                     )
@@ -127,6 +165,8 @@ def run_benchmark(
                     trace_id=sut_result.trace_id,
                     contamination=contamination,
                     response=sut_result.response,
+                    screening_cost_usd=sum(metered.costs[1:]),
+                    verifier_cost_usd=spend.verifier_cost - verifier_before,
                 )
                 matrix.add_result(result)
                 with partial_path.open("a", encoding="utf-8") as handle:
