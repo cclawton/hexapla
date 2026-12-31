@@ -70,6 +70,11 @@ def validate_eval_item(item: dict[str, Any], *, strict: bool = False, label: str
     _require_non_empty_string(item, "id", label=item_label)
     _require_non_empty_string(item, "prompt", label=item_label)
 
+    if "follow_ups" in item:
+        _require_non_empty_list(item, "follow_ups", label=item_label)
+        if not all(isinstance(turn, str) and turn.strip() for turn in item["follow_ups"]):
+            raise ValueError(f"{item_label} follow_ups must be non-empty strings")
+
     if not strict:
         return
 

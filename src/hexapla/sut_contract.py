@@ -1,7 +1,8 @@
 """System-under-test contracts for Hexapla benchmark runs.
 
 A benchmark candidate can be a frontier model, a local model, or a composed
-architecture hidden behind the same tiny interface: call(prompt) -> SUTResult.
+architecture hidden behind the same tiny interface: call(prompt) -> SUTResult,
+and converse(messages) -> SUTResult for items with more than one turn.
 """
 
 from __future__ import annotations
@@ -9,7 +10,7 @@ from __future__ import annotations
 import time
 import uuid
 from dataclasses import dataclass, field, replace
-from typing import Any, Protocol
+from typing import Any, Callable, Protocol
 from urllib.parse import urlsplit
 
 from .backend import Backend
@@ -50,6 +51,14 @@ class SystemUnderTest(Protocol):
 
     def call(self, prompt: str, **kwargs: Any) -> SUTResult: ...
 
+    def converse(self, messages: list[dict[str, str]], **kwargs: Any) -> SUTResult:
+        """Reply to the last message, given the whole conversation so far."""
+        ...
+
+
+def _user(prompt: str) -> list[dict[str, str]]:
+    return [{"role": "user", "content": prompt}]
+
 
 class EchoSUT:
     """Deterministic no-network SUT for smoke tests."""
@@ -67,8 +76,11 @@ class EchoSUT:
         return {"backend": "echo", "prefix": self.prefix}
 
     def call(self, prompt: str, **kwargs: Any) -> SUTResult:
+        return self.converse(_user(prompt), **kwargs)
+
+    def converse(self, messages: list[dict[str, str]], **kwargs: Any) -> SUTResult:
         started = time.perf_counter()
-        response = f"{self.prefix}{prompt}"
+        response = f"{self.prefix}{messages[-1]['content']}"
         return SUTResult(
             response=response,
             latency_ms=(time.perf_counter() - started) * 1000,
@@ -95,9 +107,11 @@ class OpenRouterSUT:
         return {"backend": "openrouter", "model": self.model}
 
     def call(self, prompt: str, **kwargs: Any) -> SUTResult:
+        return self.converse(_user(prompt), **kwargs)
+
+    def converse(self, messages: list[dict[str, str]], **kwargs: Any) -> SUTResult:
         started = time.perf_counter()
         cost_before = self.backend.cost_usd
-        messages = [{"role": "user", "content": prompt}]
         result = self.backend.chat(
             messages,
             temperature=kwargs.get("temperature", 0.0),
@@ -171,9 +185,18 @@ class RetrievalSUT:
         }
 
     def call(self, prompt: str, **kwargs: Any) -> SUTResult:
+        return self._answer(prompt, lambda text: self.base.call(text, **kwargs))
+
+    def converse(self, messages: list[dict[str, str]], **kwargs: Any) -> SUTResult:
+        """Look up the latest message only. Earlier passages stay out of the history."""
+
+        earlier = messages[:-1]
+        return self._answer(messages[-1]["content"], lambda text: self.base.converse([*earlier, *_user(text)], **kwargs))
+
+    def _answer(self, question: str, ask: Callable[[str], SUTResult]) -> SUTResult:
         started = time.perf_counter()
-        passages = self.index.search(prompt, self.top_k)
-        result = self.base.call(self.index.prompt(prompt, passages), **kwargs)
+        passages = self.index.search(question, self.top_k)
+        result = ask(self.index.prompt(question, passages))
         found = {"index_version": self.index.version, "passage_ids": [p["id"] for p in passages]}
         return replace(
             result, latency_ms=(time.perf_counter() - started) * 1000, raw={**result.raw, "retrieval": found}

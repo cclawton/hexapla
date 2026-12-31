@@ -11,6 +11,7 @@ import re
 from dataclasses import dataclass, field
 from typing import Any, Callable
 
+from .dialogue import answer_item
 from .scoring import ScoreResult
 from .sut_contract import SystemUnderTest
 
@@ -88,7 +89,7 @@ def screen_contamination(
     scores: list[float] = []
     for operator in operators:
         perturbed = generate_perturbation(item, operator)
-        result = sut.call(str(perturbed.get("prompt", "")))
+        result = answer_item(sut, perturbed)
         score = scorer(perturbed, result.response)
         scores.append(score.score)
 
