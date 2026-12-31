@@ -22,6 +22,7 @@ def test_sut_result_serializes_to_dict():
         "cost_usd": 0.001,
         "trace_id": "trace-1",
         "raw": {"x": 1},
+        "truncated": False,
     }
 
 

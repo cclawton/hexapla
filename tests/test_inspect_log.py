@@ -160,3 +160,17 @@ def test_inspect_run_cost_is_unknown_unless_every_call_is_priced(tmp_path: Path,
     matrix = matrix_from_inspect_log(log_path, concordance="c", eval_set="e", rubric="r", matrix_version="v")
     [totals] = matrix["aggregates"].values()
     assert totals["run_cost_usd"] == run_cost
+
+
+@pytest.mark.parametrize(
+    "choices, truncated",
+    [([{"stop_reason": "max_tokens"}], True), ([{"stop_reason": "model_length"}], True), ([{"stop_reason": "stop"}], False), ([], None)],
+)
+def test_inspect_log_carries_whether_the_answer_was_cut_off(tmp_path: Path, choices, truncated):
+    sample = _sample()
+    sample["output"]["choices"] = choices
+    log_path = tmp_path / "run.eval"
+    _write_eval(log_path, [sample])
+
+    matrix = matrix_from_inspect_log(log_path, concordance="c", eval_set="e", rubric="r", matrix_version="v")
+    assert matrix["results"][0]["truncated"] is truncated

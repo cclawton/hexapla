@@ -147,4 +147,5 @@ def score_item(
     try:
         return parse_score_json(result.text)
     except ValueError as exc:
-        raise ValueError(f"item {item.get('id', '?')}: {exc}") from exc
+        cut_off = " (the verdict was cut off by the token limit)" if getattr(result, "truncated", False) else ""
+        raise ValueError(f"item {item.get('id', '?')}: {exc}{cut_off}") from exc

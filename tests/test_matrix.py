@@ -43,6 +43,7 @@ def test_evaluation_matrix_adds_results_and_aggregates():
         "run_cost_usd": 0.3,
         "mean_latency_ms": 150.0,
         "items_run": 2,
+        "truncated_answers": 0,
     }
     assert data["aggregates"]["opus"]["items_run"] == 1
 

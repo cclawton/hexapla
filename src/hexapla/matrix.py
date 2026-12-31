@@ -24,6 +24,7 @@ class MatrixResult:
     response: str = ""
     screening_cost_usd: float = 0.0  # the contamination check's repeat calls
     verifier_cost_usd: float = 0.0
+    truncated: bool = False  # the answer was stopped by the token limit
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -38,6 +39,7 @@ class MatrixResult:
             "trace_id": self.trace_id,
             "contamination": self.contamination,
             "response": self.response,
+            "truncated": self.truncated,
         }
 
 
@@ -70,6 +72,7 @@ class EvaluationMatrix:
                     "run_cost_usd": 0.0,
                     "mean_latency_ms": 0.0,
                     "items_run": 0,
+                    "truncated_answers": 0,
                 }
                 continue
             count = len(candidate_results)
@@ -84,6 +87,7 @@ class EvaluationMatrix:
                 "run_cost_usd": round(answers + screening + verifier, 6),
                 "mean_latency_ms": round(sum(r.latency_ms for r in candidate_results) / count, 3),
                 "items_run": count,
+                "truncated_answers": sum(r.truncated for r in candidate_results),
             }
         return aggregates
 
@@ -128,6 +132,7 @@ class EvaluationMatrix:
                     "latency_ms",
                     "trace_id",
                     "contamination_flagged",
+                    "truncated",
                 ],
             )
             writer.writeheader()
@@ -144,6 +149,7 @@ class EvaluationMatrix:
                         "latency_ms": result.latency_ms,
                         "trace_id": result.trace_id,
                         "contamination_flagged": result.contamination.get("flagged", False),
+                        "truncated": result.truncated,
                     }
                 )
         return json_path, csv_path
