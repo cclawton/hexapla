@@ -126,20 +126,27 @@ class LocalSUT(OpenRouterSUT):
     Ollama tag that the local server forwards to a cloud.
     """
 
-    def __init__(self, name: str, model: str, config: Config, base_url: str = OLLAMA_URL) -> None:
+    def __init__(
+        self, name: str, model: str, config: Config, base_url: str = OLLAMA_URL, reasoning: bool = True
+    ) -> None:
         if urlsplit(base_url).hostname not in LOOPBACK_HOSTS:
             raise ValueError(f"Local candidate '{name}' must use an address on this machine, got {base_url}")
         if model.endswith(("-cloud", ":cloud")):
             raise ValueError(f"Local candidate '{name}' uses {model}, which runs in a cloud")
+        if not isinstance(reasoning, bool):
+            raise ValueError(f"Local candidate '{name}': 'reasoning' must be true or false, got {reasoning!r}")
         self._name = name
         self.model = model
         self.base_url = base_url
+        self.reasoning = reasoning
         # The hosted key stays out of requests to a local server.
-        self.backend = Backend(model=model, config=replace(config, base_url=base_url, api_key="local"), free=True)
+        local = replace(config, base_url=base_url, api_key="local")
+        self.backend = Backend(model=model, config=local, free=True, reasoning_off=not reasoning)
 
     @property
     def metadata(self) -> dict[str, Any]:
-        return {"backend": "local", "model": self.model, "base_url": self.base_url}
+        reasoning = "model default" if self.reasoning else "off"
+        return {"backend": "local", "model": self.model, "base_url": self.base_url, "reasoning": reasoning}
 
 
 def load_sut_contract(contract: dict[str, Any], config: Config) -> list[SystemUnderTest]:
@@ -173,8 +180,12 @@ def load_sut_contract(contract: dict[str, Any], config: Config) -> list[SystemUn
             model = candidate.get("model")
             if not model:
                 raise ValueError("Local candidates must define 'model'")
-            suts.append(LocalSUT(name=name, model=model, config=config, base_url=candidate.get("base_url", OLLAMA_URL)))
+            options = {key: candidate[key] for key in ("base_url", "reasoning") if key in candidate}
+            suts.append(LocalSUT(name=name, model=model, config=config, **options))
         else:
             raise ValueError(f"Unsupported SUT type: {candidate_type}")
 
+    names = [sut.name for sut in suts]
+    if repeated := sorted({name for name in names if names.count(name) > 1}):
+        raise ValueError(f"Candidate names must be unique, repeated: {', '.join(repeated)}")
     return suts

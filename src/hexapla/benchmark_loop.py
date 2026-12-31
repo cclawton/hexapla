@@ -121,6 +121,7 @@ def run_benchmark(
         rubric=str(config.rubric_path),
         candidates=[sut.name for sut in suts],
         matrix_version=config.matrix_version or _default_version(),
+        candidate_settings={sut.name: sut.metadata for sut in suts},
     )
 
     spend = _Spend(config.max_cost_usd, verifier if scorer is None else None)
