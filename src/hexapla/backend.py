@@ -93,6 +93,11 @@ class ChatResult:
     truncated: bool = False  # stopped by the token limit, so the text is a fragment
 
 
+def _reasoned(message: Any, text: str) -> bool:
+    separate = getattr(message, "reasoning", None) or getattr(message, "reasoning_content", None)
+    return bool(separate) or text.lstrip().startswith("<think>")
+
+
 class Backend:
     """Thin wrapper around OpenRouter (OpenAI-compatible API).
 
@@ -101,9 +106,10 @@ class Backend:
     so costs are tracked separately.
     """
 
-    def __init__(self, model: str, config: Config, *, free: bool = False) -> None:
+    def __init__(self, model: str, config: Config, *, free: bool = False, reasoning_off: bool = False) -> None:
         self.model = model
         self.free = free  # runs on this machine, so no call is billed
+        self.reasoning_off = reasoning_off
         self.config = config
         self.usage = Usage(model=model)
         self._client = OpenAI(
@@ -134,9 +140,16 @@ class Backend:
             "max_tokens": max_tokens,
         }
 
+        if self.reasoning_off:
+            kwargs["reasoning_effort"] = "none"
+
         resp = self._client.chat.completions.create(**kwargs)
 
-        text = resp.choices[0].message.content or ""
+        message = resp.choices[0].message
+        text = message.content or ""
+        if self.reasoning_off and _reasoned(message, text):
+            # Servers may ignore a setting they do not support without saying so.
+            raise RuntimeError(f"{self.model} was asked not to reason but reasoned anyway")
         if resp.usage:
             self.usage.add(
                 {

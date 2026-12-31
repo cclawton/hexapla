@@ -67,7 +67,7 @@ def test_hosted_api_key_is_not_sent_to_the_local_server(server):
 
 
 def test_metadata_says_where_the_model_ran(server):
-    assert _load(base_url=server[0]).metadata == {"backend": "local", "model": "tiny:1b", "base_url": server[0]}
+    assert _load(base_url=server[0]).metadata == {"backend": "local", "model": "tiny:1b", "base_url": server[0], "reasoning": "model default"}
 
 
 def test_default_address_is_ollama_on_this_machine():

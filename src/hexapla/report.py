@@ -42,6 +42,9 @@ def comparison_report(matrix: dict[str, Any]) -> str:
         ["Item", *candidates],
         [[item_id, *(_item_score(rows[name], item_id) for name in candidates)] for item_id in item_ids],
     )
+    if settings := matrix.get("candidate_settings"):  # absent from older and imported matrices
+        lines += ["Settings:", ""]
+        lines += [f"- {name}: " + ", ".join(f"{k} `{v}`" for k, v in fields.items()) for name, fields in settings.items()]
     return "\n".join(lines).rstrip() + "\n"
 
 

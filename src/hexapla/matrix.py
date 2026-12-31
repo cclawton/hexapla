@@ -53,6 +53,7 @@ class EvaluationMatrix:
     candidates: list[str]
     matrix_version: str
     results: list[MatrixResult] = field(default_factory=list)
+    candidate_settings: dict[str, dict[str, Any]] = field(default_factory=dict)
 
     def add_result(self, result: MatrixResult) -> None:
         if result.candidate not in self.candidates:
@@ -98,6 +99,7 @@ class EvaluationMatrix:
             "eval_set": self.eval_set,
             "rubric": self.rubric,
             "candidates": self.candidates,
+            "candidate_settings": self.candidate_settings,
             "results": [result.to_dict() for result in self.results],
             "aggregates": self.aggregates(),
         }
